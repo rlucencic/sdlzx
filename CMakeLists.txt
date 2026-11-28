@@ -20,7 +20,7 @@ endif()
 
 add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../sdlemu" sdlemu)
 
-file(GLOB ZX_SOURCES "${ESP32ZX_DIR}/components/zx/*.c")
+file(GLOB ZX_SOURCES CONFIGURE_DEPENDS "${ESP32ZX_DIR}/components/zx/*.c")
 add_executable(sdlzx
     src/main.c
     src/settings.c
