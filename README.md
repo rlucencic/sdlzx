@@ -166,7 +166,9 @@ and so on). F9 starts or stops the tape, F10 rewinds it.
 
 **Joystick**: the numeric keypad (8 4 6 2 and the diagonals, 5 or 0 fire).
 F11 switches it between Kempston, Sinclair (keys 6–0) and cursor (5–8, 0);
-F12 makes the cursor keys the joystick as well, with Alt as fire.
+F12 makes the cursor keys the joystick as well, with Alt as fire. A gamepad
+is the joystick too (the d-pad or the left stick, any button fire; Start is
+ENTER, Back SPACE).
 
 ## How it works
 

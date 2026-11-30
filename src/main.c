@@ -137,7 +137,8 @@ static void screen_mode(emu_screen_t *mode)
  * (and without CAPS SHIFT). The numeric keypad is the joystick (8 4 6 2
  * and the diagonals, 0 or 5 fire); F12 makes the cursor keys the joystick
  * too (Alt: fire), F11 switches the joystick between Kempston, Sinclair
- * and cursor. F9 starts or stops the tape, F10 rewinds it.
+ * and cursor. Gamepads are the joystick too (the runtime's: any button
+ * fire). F9 starts or stops the tape, F10 rewinds it.
  */
 #define KEY(row, bit)   ((row) * 8 + (bit))
 #define NONE            0xFF
@@ -202,7 +203,7 @@ static uint8_t s_count[64];             /* presses holding each Spectrum key */
 static uint8_t s_no_caps;               /* keys that want CAPS SHIFT up */
 static uint8_t s_held[256][2];          /* per HID usage: the Spectrum keys it pressed */
 static uint8_t s_modifiers;
-static uint8_t s_joy_pad, s_joy_arrows;
+static uint8_t s_joy_pad, s_joy_arrows, s_joy_gamepads[EMU_PADS];
 static bool s_arrows_joystick;
 
 static void key_ref(uint8_t key, bool down)
@@ -264,7 +265,22 @@ static void press(uint8_t usage, const keymap_t *m, bool pressed)
 
 static void joystick_update(void)
 {
-    zx_joystick(s_joy_pad | s_joy_arrows);
+    uint8_t b = s_joy_pad | s_joy_arrows;
+    for (int i = 0; i < EMU_PADS; i++) {
+        b |= s_joy_gamepads[i];
+    }
+    zx_joystick(b);
+}
+
+/* The runtime's gamepads: every one the joystick */
+static void gamepad(int pad, const emu_pad_t *p)
+{
+    s_joy_gamepads[pad] = (uint8_t)((p->buttons & EMU_PAD_UP ? ZX_JOY_UP : 0) |
+                                    (p->buttons & EMU_PAD_DOWN ? ZX_JOY_DOWN : 0) |
+                                    (p->buttons & EMU_PAD_LEFT ? ZX_JOY_LEFT : 0) |
+                                    (p->buttons & EMU_PAD_RIGHT ? ZX_JOY_RIGHT : 0) |
+                                    (p->buttons & (EMU_PAD_FIRE | EMU_PAD_FIRE2) ? ZX_JOY_FIRE : 0));
+    joystick_update();
 }
 
 /* Numeric keypad: directions and fire */
@@ -695,7 +711,7 @@ static void status(emu_json_t *j, int section)
         emu_json_row(j, "Sound", text);
         emu_json_row(j, "Keyboard", "By position; Shift CAPS SHIFT, Ctrl or Alt SYMBOL SHIFT, Esc BREAK, Backspace "
                      "DELETE, Tab EXTEND MODE, punctuation as on the PC; F9 tape play/stop, F10 rewind");
-        snprintf(text, sizeof(text), "%s on the keypad%s; F11: Kempston, Sinclair, cursor; F12: %s",
+        snprintf(text, sizeof(text), "%s on the keypad%s and gamepads; F11: Kempston, Sinclair, cursor; F12: %s",
                  joystick_names[settings.joystick], s_arrows_joystick ? " and the cursor keys (0, 5, Alt fire)" :
                  " (0, 5 fire)", s_arrows_joystick ? "off" : "the cursor keys too");
         emu_json_row(j, "Joystick", text);
@@ -828,6 +844,7 @@ static const emu_machine_t machine = {
     .audio_render = zx_audio_render,
     .audio_pending = zx_audio_pending,
     .hid_key = hid_key,
+    .gamepad = gamepad,
     .choices = choices,
     .choice_count = sizeof(choices) / sizeof(choices[0]),
     .disks = &disks,
