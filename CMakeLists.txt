@@ -6,7 +6,7 @@
 # The Spectrum itself is esp32zx's (../esp32zx/components/zx, platform
 # independent), the runtime sdlemu's (../sdlemu), the Z80 and the uPD765
 # esp32emu's (../esp32emu): all four cloned side by side.
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.21)
 project(sdlzx C)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
@@ -34,6 +34,8 @@ target_include_directories(sdlzx PRIVATE
 target_compile_definitions(sdlzx PRIVATE CONFIG_Z80_CONTENTION=1)
 sdlemu_add_cores(sdlzx z80 upd765 diskspace)
 target_link_libraries(sdlzx PRIVATE sdlemu)
-target_compile_options(sdlzx PRIVATE -Wall -Wextra -Wno-unused-parameter)
+sdlemu_zlib(sdlzx)                  # CSW tapes (the boards use miniz)
+sdlemu_runtime_dlls(sdlzx)
+sdlemu_warnings(sdlzx)
 
 install(TARGETS sdlzx)
