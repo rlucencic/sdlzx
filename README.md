@@ -172,6 +172,33 @@ F12 makes the cursor keys the joystick as well, with Alt as fire. A gamepad
 is the joystick too (the d-pad or the left stick, any button fire; Start is
 ENTER, Back SPACE).
 
+### Codemasters CD Games Pack (1989)
+
+Use the Spectrum 66-track ZIP and [CDLoader.tap](https://www.spectrumforeveryone.com/features/inside-codemasters-cd-games-pack/).
+Run this on a computer with Python 3 and choose a new output directory.
+
+```sh
+python3 ../esp32zx/tools/cdpack.py "/path/to/CD Games Pack.zip" CDLoader.tap cd-games
+```
+
+The converter reads the CUE and IMG, checks the game blocks and tries the
+second copy if a track is damaged. It skips the volume test and produces
+32 game tracks (including variants) and a picture show. Each TZX includes
+the cassette loader and a custom 0x35 block with the CD signal. Other tape
+players may load only the cassette portion.
+
+1. Copy the TZX files into `~/sdlemu/zx/` or drop one on the window. Insert one converted file into **Tape**.
+2. Select the **Kempston** joystick (F11 cycles the options). Start the
+   Spectrum and choose **Tape Loader** with Enter.
+3. At the CD menu press **K**, then **Enter**. Hold **Q + U + I + T**
+   together briefly. Skip the volume test.
+4. Playback starts when the loader polls the joystick. Allow about a
+   minute for a game. The status shows elapsed and total CD seconds.
+
+The signal goes to Kempston fire. Leave fire released and let the track
+run uninterrupted. If loading fails or you switch tracks, reset with
+the desired file inserted and repeat from step 2.
+
 ## How it works
 
 ```mermaid
