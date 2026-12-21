@@ -42,3 +42,11 @@ new blank tape, insert, eject, delete refused while in a drive, reset).
 Not yet: the keyboard and mouse in the window by hand, sound heard (the
 Pi had no output: PipeWire's null sink), tapes and games, the debugger,
 a monitor on the Pi.
+
+Interface 2 cartridges (2026-12-21, esp32zx's core; its CLAUDE.md has the
+rules): the Cartridge drive (`.rom` in `zx/roms`, not the machine's own ROM
+names), `main.c` the same as esp32zx's. Checked headless on the Mac: a made
+cartridge from the command line runs from reset (its green border), `F 4`
+ejects to the 128's menu, `F 4 <name>` puts it back, the +3 boots its own
+menu with the web status "not seen: the +3 has no ROMCS" and refuses a new
+one. Not yet: by hand in the window, on the Pi.
