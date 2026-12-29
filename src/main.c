@@ -400,8 +400,12 @@ static void hid_key(uint8_t usage, bool pressed)
         press(usage, &usage_map[0x28], pressed);
         return;
     }
-    if (usage == 0x64) {                /* non-US \ (ISO key left of Z) */
+    if (usage == 0x64) {                /* non-US \ (PC ISO) or ` ~ (Apple ISO) */
+#ifdef __APPLE__
+        press(usage, &usage_map[0x35], pressed);
+#else
         press(usage, &usage_map[0x31], pressed);
+#endif
         return;
     }
     if (usage < sizeof(usage_map) / sizeof(usage_map[0]) && (usage_map[usage].key || usage_map[usage].with)) {
