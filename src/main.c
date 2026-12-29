@@ -14,6 +14,7 @@
 #include <strings.h>
 #include <unistd.h>
 #include "emu/emu.h"
+#include "emu/thread.h"
 #include "emu/log.h"
 #include "zx.h"
 #include "rom_store.h"
@@ -189,7 +190,10 @@ typedef struct {
 
 #define PLAIN(k)        { (k), NONE, NONE, NONE }
 #define CAPS(k)         { (k), K_CAPS, NONE, NONE }
+#define DIGIT(k, sk)    { (k), NONE, (sk), K_SYM }
 #define PUNCT(k, sk)    { (k), K_SYM, (sk), K_SYM }
+#define K_EXT           0xFE            /* auto Extend Mode (CAPS+SYM, then SYM+key) */
+#define EXT(k, sk)      { (k), K_EXT, (sk), K_EXT }
 
 static const keymap_t usage_map[0x39] = {
     [0x04] = PLAIN(K_A), [0x05] = PLAIN(K_B), [0x06] = PLAIN(K_C), [0x07] = PLAIN(K_D),
@@ -199,9 +203,9 @@ static const keymap_t usage_map[0x39] = {
     [0x14] = PLAIN(K_Q), [0x15] = PLAIN(K_R), [0x16] = PLAIN(K_S), [0x17] = PLAIN(K_T),
     [0x18] = PLAIN(K_U), [0x19] = PLAIN(K_V), [0x1A] = PLAIN(K_W), [0x1B] = PLAIN(K_X),
     [0x1C] = PLAIN(K_Y), [0x1D] = PLAIN(K_Z),
-    [0x1E] = PLAIN(K_1), [0x1F] = PLAIN(K_2), [0x20] = PLAIN(K_3), [0x21] = PLAIN(K_4),
-    [0x22] = PLAIN(K_5), [0x23] = PLAIN(K_6), [0x24] = PLAIN(K_7), [0x25] = PLAIN(K_8),
-    [0x26] = PLAIN(K_9), [0x27] = PLAIN(K_0),
+    [0x1E] = DIGIT(K_1, K_1), [0x1F] = DIGIT(K_2, K_2), [0x20] = DIGIT(K_3, K_3), [0x21] = DIGIT(K_4, K_4),
+    [0x22] = DIGIT(K_5, K_5), [0x23] = DIGIT(K_6, K_H), [0x24] = DIGIT(K_7, K_6), [0x25] = DIGIT(K_8, K_B),
+    [0x26] = DIGIT(K_9, K_8), [0x27] = DIGIT(K_0, K_9),
     [0x28] = PLAIN(K_ENTER),
     [0x29] = CAPS(K_SPACE),             /* Esc: BREAK */
     [0x2A] = CAPS(K_0),                 /* Backspace: DELETE */
@@ -209,13 +213,13 @@ static const keymap_t usage_map[0x39] = {
     [0x2C] = PLAIN(K_SPACE),
     [0x2D] = PUNCT(K_J, K_0),           /* - _ */
     [0x2E] = PUNCT(K_L, K_K),           /* = + */
-    [0x2F] = PUNCT(K_8, K_F),           /* [ { -> ( { */
-    [0x30] = PUNCT(K_9, K_G),           /* ] } -> ) } */
-    [0x31] = PUNCT(K_D, K_S),           /* \ | */
-    [0x32] = PUNCT(K_3, K_A),           /* non-US # ~ */
+    [0x2F] = EXT(K_Y, K_F),             /* [ { (auto Extend Mode) */
+    [0x30] = EXT(K_U, K_G),             /* ] } (auto Extend Mode) */
+    [0x31] = EXT(K_D, K_S),             /* \ | (auto Extend Mode) */
+    [0x32] = { K_3, K_SYM, K_A, K_EXT },/* non-US # ~ */
     [0x33] = PUNCT(K_O, K_Z),           /* ; : */
     [0x34] = PUNCT(K_7, K_P),           /* ' " */
-    [0x35] = PUNCT(K_X, K_A),           /* ` ~ -> £ ~ */
+    [0x35] = { K_X, K_SYM, K_A, K_EXT },/* ` ~ -> £ ~ */
     [0x36] = PUNCT(K_N, K_R),           /* , < */
     [0x37] = PUNCT(K_M, K_T),           /* . > */
     [0x38] = PUNCT(K_V, K_C),           /* / ? */
@@ -229,6 +233,9 @@ static uint8_t s_count[64];             /* presses holding each Spectrum key */
 static uint8_t s_no_caps;               /* keys that want CAPS SHIFT up */
 static uint8_t s_held[256][2];          /* per HID usage: the Spectrum keys it pressed */
 static uint8_t s_modifiers;
+static emu_mutex_t s_key_lock = EMU_MUTEX_INIT;
+static uint8_t s_ext_q[16];
+static int s_ext_head, s_ext_tail, s_ext_phase;
 static uint8_t s_joy_pad, s_joy_arrows, s_joy_gamepads[EMU_PADS];
 static bool s_arrows_joystick;
 
@@ -262,12 +269,49 @@ static void caps_hold_off(bool on)
     }
 }
 
+static void run_frame(void)
+{
+    emu_mutex_lock(&s_key_lock);
+    if (s_ext_tail != s_ext_head) {
+        uint8_t key = s_ext_q[s_ext_tail & 15];
+        int p = s_ext_phase++;
+        if (p == 0) {
+            key_ref(K_CAPS, true);
+            key_ref(K_SYM, true);
+        } else if (p == 3) {
+            caps_hold_off(true);
+            key_ref(K_CAPS, false);
+            key_ref(K_SYM, false);
+        } else if (p == 5) {
+            key_ref(K_SYM, true);
+            key_ref(key, true);
+        } else if (p == 8) {
+            key_ref(key, false);
+            key_ref(K_SYM, false);
+            caps_hold_off(false);
+        } else if (p >= 10) {
+            s_ext_tail++;
+            s_ext_phase = 0;
+        }
+    }
+    emu_mutex_unlock(&s_key_lock);
+    zx_run_frame();
+}
+
 static void press(uint8_t usage, const keymap_t *m, bool pressed)
 {
+    emu_mutex_lock(&s_key_lock);
     if (pressed) {
         bool shifted = (s_modifiers & 0x22) && m->shifted_key != NONE;
         uint8_t key = shifted ? m->shifted_key : m->key;
         uint8_t with = shifted ? m->shifted_with : m->with;
+        if (with == K_EXT) {
+            if (s_ext_head - s_ext_tail < 16) {
+                s_ext_q[s_ext_head++ & 15] = key;
+            }
+            emu_mutex_unlock(&s_key_lock);
+            return;
+        }
         if (with == K_SYM) {
             caps_hold_off(true);
         }
@@ -278,6 +322,7 @@ static void press(uint8_t usage, const keymap_t *m, bool pressed)
     } else {
         uint8_t key = s_held[usage][0], with = s_held[usage][1];
         if (key == 0 && with == 0) {
+            emu_mutex_unlock(&s_key_lock);
             return;
         }
         key_ref(key, false);
@@ -287,6 +332,7 @@ static void press(uint8_t usage, const keymap_t *m, bool pressed)
         }
         s_held[usage][0] = s_held[usage][1] = 0;
     }
+    emu_mutex_unlock(&s_key_lock);
 }
 
 static void joystick_update(void)
@@ -340,11 +386,13 @@ static void hid_key(uint8_t usage, bool pressed)
         }
         /* LCtrl LShift LAlt LGUI RCtrl RShift RAlt RGUI */
         static const uint8_t keys[8] = { K_SYM, K_CAPS, K_SYM, NONE, K_SYM, K_CAPS, K_SYM, NONE };
+        emu_mutex_lock(&s_key_lock);
         bool was = s_modifiers & (1u << bit);
         s_modifiers = pressed ? s_modifiers | (1u << bit) : s_modifiers & ~(1u << bit);
         if (was != pressed) {
             key_ref(keys[bit], pressed);
         }
+        emu_mutex_unlock(&s_key_lock);
         return;
     }
     if (!pressed && usage >= 0x42 && usage <= 0x45) {
@@ -907,7 +955,7 @@ static const emu_machine_t machine = {
     .storage = storage,
     .start = start,
     .reset = zx_reset,
-    .run_frame = zx_run_frame,
+    .run_frame = run_frame,
     .screen_mode = screen_mode,
     .screen_signature = zx_screen_signature,
     .render_line = zx_render_line_rgb565,
