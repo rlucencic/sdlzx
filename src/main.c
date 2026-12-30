@@ -65,7 +65,7 @@ static bool has_ext(const char *name, const char *ext)
 
 static bool is_tape(const char *name)
 {
-    return has_ext(name, ".tap") || has_ext(name, ".tzx");
+    return has_ext(name, ".tap") || has_ext(name, ".tzx") || has_ext(name, ".csw");
 }
 
 static bool is_snapshot(const char *name)
@@ -507,7 +507,7 @@ static const emu_choice_t choices[] = {
 
 /* ---- Drives ---- */
 
-static const char *const extensions[] = { ".dsk", ".trd", ".scl", ".tap", ".tzx", ".sna", ".z80", ".rom", NULL };
+static const char *const extensions[] = { ".dsk", ".trd", ".scl", ".tap", ".tzx", ".csw", ".sna", ".z80", ".rom", NULL };
 static const char *const cart_extensions[] = { ".rom", NULL };
 static const char *const drive_names[] = { "A:", "B:", "Tape", "Snapshot", "Cartridge" };
 static const disks_size_t sizes[] = {
