@@ -29,7 +29,7 @@ static const char *const model_full[] = {
 static const char *const joystick_names[] = { "Kempston", "Sinclair", "cursor" };
 
 static zx_config_t s_cfg;
-static uint8_t *s_rom, *s_trdos;
+static uint8_t *s_rom, *s_trdos, *s_if1;
 static char s_rom_text[96];
 static bool s_started;
 static char s_snapshot[DISKS_NAME_LEN + 64];  /* path of the snapshot "in the drive" */
@@ -42,6 +42,7 @@ static void reserve_memory(void)
     s_cfg.ram = malloc(ZX_RAM_SIZE);
     s_rom = malloc(4 * ZX_ROM_SIZE);
     s_trdos = malloc(ZX_ROM_SIZE);
+    s_if1 = malloc(ZX_ROM_SIZE);
     s_cfg.frame = calloc(ZX_SCREEN_WIDTH * ZX_SCREEN_HEIGHT, sizeof(uint16_t));
 }
 
@@ -53,7 +54,7 @@ static void storage(bool sd_card)
 
 /* ---- Drives: A:, B:, the tape, the snapshot, the Interface 2 cartridge ---- */
 
-enum { DRIVE_A, DRIVE_B, DRIVE_TAPE, DRIVE_SNAPSHOT, DRIVE_CART, DRIVES };
+enum { DRIVE_A, DRIVE_B, DRIVE_TAPE, DRIVE_SNAPSHOT, DRIVE_CART, DRIVE_MDV, DRIVES };
 
 #define BLANK_TAPE      1               /* "size" of a new empty tape */
 
@@ -131,6 +132,11 @@ static bool start(void)
     s_cfg.model = model;
     s_cfg.rom = s_rom;
     s_cfg.trdos = model != ZX_MODEL_PLUS3 && rom_store_load(ROM_TRDOS, s_trdos) ? s_trdos : NULL;
+    s_cfg.if1_rom = NULL;
+    if (model != ZX_MODEL_PLUS3 && s_if1 && rom_store_load(ROM_IF1, s_if1)) {
+        memcpy(s_if1 + 8192, s_if1, 8192);     /* 8 KB mirrored across 16 KB */
+        s_cfg.if1_rom = s_if1;
+    }
     snprintf(s_rom_text, sizeof(s_rom_text), "%s%s", rom_used,
              model == ZX_MODEL_PLUS3 ? "" : s_cfg.trdos ? ", trdos.rom (Beta 128)" : " (no trdos.rom: no disks)");
 
@@ -507,12 +513,15 @@ static const emu_choice_t choices[] = {
 
 /* ---- Drives ---- */
 
-static const char *const extensions[] = { ".dsk", ".trd", ".scl", ".tap", ".tzx", ".csw", ".sna", ".z80", ".rom", NULL };
+static const char *const extensions[] = {
+    ".dsk", ".trd", ".scl", ".mdr", ".tap", ".tzx", ".csw", ".sna", ".z80", ".rom", NULL
+};
 static const char *const cart_extensions[] = { ".rom", NULL };
-static const char *const drive_names[] = { "A:", "B:", "Tape", "Snapshot", "Cartridge" };
+static const char *const drive_names[] = { "A:", "B:", "Tape", "Snapshot", "Cartridge", "MDV1:" };
 static const disks_size_t sizes[] = {
     { ZX_TRD_BYTES, "640 KB TR-DOS disk (128K, +2)" },
     { ZX_PLUS3_BYTES, "173 KB +3 disk" },
+    { ZX_MDR_BYTES, "135 KB Microdrive cartridge (.MDR)" },
     { BLANK_TAPE, "Empty tape (.TAP)" },
 };
 
@@ -522,6 +531,7 @@ static bool accepts(int drive, const char *name)
     case DRIVE_TAPE: return is_tape(name);
     case DRIVE_SNAPSHOT: return is_snapshot(name);
     case DRIVE_CART: return is_cart(name);
+    case DRIVE_MDV: return has_ext(name, ".mdr");
     default: return zx_disk_fits(settings.model, name);
     }
 }
@@ -536,12 +546,16 @@ static uint32_t default_size(int drive)
     if (drive == DRIVE_TAPE) {
         return BLANK_TAPE;
     }
+    if (drive == DRIVE_MDV) {
+        return ZX_MDR_BYTES;
+    }
     return settings.model == ZX_MODEL_PLUS3 ? ZX_PLUS3_BYTES : ZX_TRD_BYTES;
 }
 
 static const char *extension_for(uint32_t bytes)
 {
-    return bytes == BLANK_TAPE ? ".tap" : bytes == ZX_PLUS3_BYTES ? ".dsk" : ".trd";
+    return bytes == BLANK_TAPE ? ".tap" : bytes == ZX_MDR_BYTES ? ".mdr" :
+           bytes == ZX_PLUS3_BYTES ? ".dsk" : ".trd";
 }
 
 static bool insert(int drive, const char *path)
@@ -578,6 +592,8 @@ static bool insert(int drive, const char *path)
             zx_reset();
         }
         return true;
+    case DRIVE_MDV:
+        return zx_mdr_insert(path);
     default:
         return zx_disk_insert(drive, path);
     }
@@ -597,6 +613,7 @@ static void eject(int drive)
             }
         }
         break;
+    case DRIVE_MDV: zx_mdr_eject(); break;
     default: zx_disk_eject(drive); break;
     }
 }
@@ -607,6 +624,7 @@ static const char *path(int drive)
     case DRIVE_TAPE: return zx_tape_path();
     case DRIVE_SNAPSHOT: return s_snapshot[0] ? s_snapshot : NULL;
     case DRIVE_CART: return zx_cart_path();
+    case DRIVE_MDV: return zx_mdr_path();
     default: return zx_disk_path(drive);
     }
 }
@@ -616,13 +634,15 @@ static bool write_protected(int drive)
     switch (drive) {
     case DRIVE_TAPE: return zx_tape_path() && !has_ext(zx_tape_path(), ".tap");
     case DRIVE_SNAPSHOT: case DRIVE_CART: return true;
+    case DRIVE_MDV: return zx_mdr_write_protected();
     default: return zx_disk_write_protected(drive);
     }
 }
 
 static bool create(const char *path, uint32_t bytes)
 {
-    return bytes == BLANK_TAPE ? zx_tape_create(path) : zx_disk_create(path, bytes);
+    return bytes == BLANK_TAPE ? zx_tape_create(path) :
+           bytes == ZX_MDR_BYTES ? zx_mdr_create(path) : zx_disk_create(path, bytes);
 }
 
 static const disks_config_t disks = {
@@ -657,17 +677,19 @@ static const disks_config_t disks = {
 static void flush(void *arg)
 {
     zx_disk_flush();
+    zx_mdr_flush();
 }
 
 static void shutdown(void)
 {
     zx_disk_flush();
+    zx_mdr_flush();
 }
 
 static void every_second(void)
 {
     static int dirty_for;
-    if (zx_disk_dirty()) {
+    if (zx_disk_dirty() || zx_mdr_dirty()) {
         if (++dirty_for >= 2) {
             emu_paused(flush, NULL);
             dirty_for = 0;

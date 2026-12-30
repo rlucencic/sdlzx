@@ -11,9 +11,10 @@ static const char *TAG = "rom";
 
 static const struct {
     const char *name;
-    uint8_t slots;
+    uint32_t size;
 } roms[ROM_COUNT] = {
-    { "128.rom", 2 }, { "plus2.rom", 2 }, { "plus3.rom", 4 }, { "trdos.rom", 1 }, { "48.rom", 1 },
+    { "128.rom", 2 * SLOT }, { "plus2.rom", 2 * SLOT }, { "plus3.rom", 4 * SLOT },
+    { "trdos.rom", SLOT }, { "48.rom", SLOT }, { "if1.rom", 8192 },
 };
 
 const char *rom_store_name(rom_id_t id)
@@ -23,13 +24,14 @@ const char *rom_store_name(rom_id_t id)
 
 uint32_t rom_store_size(rom_id_t id)
 {
-    return id < ROM_COUNT ? roms[id].slots * SLOT : 0;
+    return id < ROM_COUNT ? roms[id].size : 0;
 }
 
-/* Something in every 16 KB: not erased, not zeros */
+/* Something in every chunk: not erased, not zeros */
 static bool plausible(const uint8_t *p, uint32_t size)
 {
-    for (uint32_t off = 0; off < size; off += SLOT) {
+    uint32_t step = size < SLOT ? size : SLOT;
+    for (uint32_t off = 0; off < size; off += step) {
         bool ff = true, zero = true;
         for (int i = 0; i < 64; i++) {
             ff &= p[off + i] == 0xFF;
