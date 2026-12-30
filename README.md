@@ -173,8 +173,9 @@ inserted images are remembered across starts. `build/sdlzx --help` lists the opt
 **Keyboard**: letters, digits, Enter and Space as on the Spectrum; Shift is
 CAPS SHIFT, Ctrl and Alt are SYMBOL SHIFT. Backspace is DELETE, the cursor
 keys are CAPS SHIFT + 5–8, Esc is BREAK, Caps Lock is CAPS LOCK, Tab is
-EXTEND MODE. Punctuation keys type their character (`;` is SYMBOL SHIFT + O,
-and so on). F9 starts or stops the tape, F10 rewinds it.
+EXTEND MODE. Punctuation keys, shifted digits (`Shift+1–0` → `!@#$%^&*()`),
+and `[ ] { } | \ ~` (via automatic EXTEND MODE) type their matching US /
+Apple ISO character. F9 starts or stops the tape, F10 rewinds it.
 
 **Joystick**: the numeric keypad (8 4 6 2 and the diagonals, 5 or 0 fire).
 F11 switches it between Kempston, Sinclair (keys 6–0) and cursor (5–8, 0);
