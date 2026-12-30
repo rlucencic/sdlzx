@@ -22,9 +22,9 @@
 
 static const char *TAG = "main";
 
-static const char *const model_names[] = { "128K", "+2", "+3", "" };
+static const char *const model_names[] = { "128K", "+2", "+3", "48K", "" };
 static const char *const model_full[] = {
-    "ZX Spectrum 128", "ZX Spectrum +2", "ZX Spectrum +3",
+    "ZX Spectrum 128", "ZX Spectrum +2", "ZX Spectrum +3", "ZX Spectrum 48K",
 };
 static const char *const joystick_names[] = { "Kempston", "Sinclair", "cursor" };
 
@@ -114,14 +114,24 @@ static bool start(void)
         return false;
     }
     zx_model_t model = settings.model;
-    static const rom_id_t roms[] = { ROM_128, ROM_PLUS2, ROM_PLUS3 };
-    if (!rom_store_load(roms[model], s_rom)) {
+    static const rom_id_t roms[] = { ROM_128, ROM_PLUS2, ROM_PLUS3, ROM_48 };
+    const char *rom_used = rom_store_name(roms[model]);
+    if (model == ZX_MODEL_48K) {
+        /* Use 48.rom (placed in ROM bank 1) if present, else fall back to 128.rom's 48K bank */
+        if (rom_store_load(ROM_48, s_rom + ZX_ROM_SIZE)) {
+            memcpy(s_rom, s_rom + ZX_ROM_SIZE, ZX_ROM_SIZE);
+        } else if (rom_store_load(ROM_128, s_rom)) {
+            rom_used = "128.rom (48K bank)";
+        } else {
+            return missing("48.rom (or 128.rom)");
+        }
+    } else if (!rom_store_load(roms[model], s_rom)) {
         return missing(rom_store_name(roms[model]));
     }
     s_cfg.model = model;
     s_cfg.rom = s_rom;
     s_cfg.trdos = model != ZX_MODEL_PLUS3 && rom_store_load(ROM_TRDOS, s_trdos) ? s_trdos : NULL;
-    snprintf(s_rom_text, sizeof(s_rom_text), "%s%s", rom_store_name(roms[model]),
+    snprintf(s_rom_text, sizeof(s_rom_text), "%s%s", rom_used,
              model == ZX_MODEL_PLUS3 ? "" : s_cfg.trdos ? ", trdos.rom (Beta 128)" : " (no trdos.rom: no disks)");
 
     /* Disks of the other kind (TR-DOS on a +3, +3 disks on a 128) come out */

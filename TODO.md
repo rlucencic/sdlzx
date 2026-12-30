@@ -2,7 +2,7 @@
 
 ## Roadmap (2026-12-30)
 
-- [ ] Add 48K model option (48K ROM and contention).
+- [x] Add 48K model option (48K ROM and contention). (Done 2026-12-30: `ZX_MODEL_48K` in `esp32zx` with locked 48K paging; `48K` model choice in `sdlzx` loading `48.rom` or falling back to `128.rom`'s 48K bank.)
 - [ ] Add mid-scanline screen updates for multicolour demos.
 - [ ] Add Interface 1 / Microdrive support.
 - [ ] Add `.CSW` tape support (including TZX CSW blocks).

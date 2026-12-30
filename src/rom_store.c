@@ -13,7 +13,7 @@ static const struct {
     const char *name;
     uint8_t slots;
 } roms[ROM_COUNT] = {
-    { "128.rom", 2 }, { "plus2.rom", 2 }, { "plus3.rom", 4 }, { "trdos.rom", 1 },
+    { "128.rom", 2 }, { "plus2.rom", 2 }, { "plus3.rom", 4 }, { "trdos.rom", 1 }, { "48.rom", 1 },
 };
 
 const char *rom_store_name(rom_id_t id)
